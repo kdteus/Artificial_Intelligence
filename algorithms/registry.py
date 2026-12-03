@@ -1,6 +1,11 @@
 """Register search algorithms once; the UI and problems consume this registry."""
 
-from .search import breadth_first_search, depth_first_search, uniform_cost_search
+from .search import (
+    breadth_first_search,
+    depth_first_search,
+    depth_limited_search,
+    uniform_cost_search,
+)
 
 ALGORITHMS = {
     "BFS": {
@@ -18,5 +23,11 @@ ALGORITHMS = {
         "subtitle": "Mở rộng chi phí thấp nhất · tối ưu trọng số",
         "theme": "green",
         "uses_cost": True,
+    },
+    "DLS": {
+        "search": depth_limited_search,
+        "subtitle": "Tìm theo chiều sâu có giới hạn độ sâu",
+        "theme": "amber",
+        "uses_limit": True,
     },
 }

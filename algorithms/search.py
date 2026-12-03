@@ -19,6 +19,7 @@ class SearchResult(Generic[State, Action]):
     expanded: int
     discovered: int
     total_cost: float | int | None = None
+    cutoff: bool = False
 
 
 def _reconstruct(
@@ -129,4 +130,57 @@ def uniform_cost_search(
                 best_cost[child] = new_cost
                 parents[child] = (state, action)
                 heapq.heappush(frontier, (new_cost, next(order), child))
+    return None
+
+
+def depth_limited_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    limit: int = 10,
+) -> SearchResult[State, Action] | None:
+    """Return a path found within depth ``limit``, or a cutoff SearchResult if stopped by limit."""
+    expanded = 0
+    best_depth: dict[State, int] = {start: 0}
+
+    def recursive_dls(
+        state: State,
+        depth: int,
+        states_path: list[State],
+        actions_path: list[Action],
+    ) -> tuple[str, SearchResult[State, Action] | None]:
+        nonlocal expanded
+        expanded += 1
+        if is_goal(state):
+            return "found", SearchResult(
+                list(states_path),
+                list(actions_path),
+                expanded,
+                len(best_depth),
+            )
+        if depth >= limit:
+            return "cutoff", None
+
+        cutoff_occurred = False
+        for action, child in successors(state):
+            next_depth = depth + 1
+            if next_depth >= best_depth.get(child, limit + 1):
+                continue
+            best_depth[child] = next_depth
+            states_path.append(child)
+            actions_path.append(action)
+            status, res = recursive_dls(child, next_depth, states_path, actions_path)
+            states_path.pop()
+            actions_path.pop()
+            if status == "found":
+                return "found", res
+            if status == "cutoff":
+                cutoff_occurred = True
+        return ("cutoff" if cutoff_occurred else "failure"), None
+
+    status, res = recursive_dls(start, 0, [start], [])
+    if status == "found":
+        return res
+    if status == "cutoff":
+        return SearchResult([start], [], expanded, len(best_depth), cutoff=True)
     return None

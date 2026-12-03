@@ -46,6 +46,7 @@ from ui_theme import (
     draw_dashed_rect,
     draw_dfs_icon,
     draw_direction_arrow,
+    draw_dls_icon,
     draw_logo,
     draw_pause_icon,
     draw_play_icon,
@@ -86,12 +87,14 @@ ALGO_NOTES = {
     "BFS": "Mở rộng theo từng tầng độ sâu, đảm bảo tìm thấy lời giải có số bước ít nhất.",
     "DFS": "Đi sâu hết nhánh hiện tại rồi quay lui; tốn ít bộ nhớ hơn nhưng không đảm bảo ngắn nhất.",
     "UCS": "Luôn mở rộng trạng thái có tổng chi phí thấp nhất từ gốc, đảm bảo tối ưu theo trọng số.",
+    "DLS": "Duyệt theo chiều sâu nhưng dừng ở độ sâu tối đa (limit) để tránh đi quá xa.",
 }
 
 ALGO_BADGES = {
     "BFS": "Ngắn nhất",
     "DFS": "Tìm sâu",
     "UCS": "Chi phí tối ưu",
+    "DLS": "Giới hạn sâu",
 }
 
 GAME_OPTIONS = [
@@ -121,6 +124,7 @@ class SearchStudio:
         self.game = "puzzle"
         self.selected_algorithm = next(iter(ALGORITHMS))
         self.algorithm_offset = 0
+        self.dls_limit = 10
 
         self.puzzle_state = eight_puzzle.scramble(10)
         self.puzzle_selected: int | None = None
@@ -184,6 +188,12 @@ class SearchStudio:
             self.selected_algorithm = algorithm
             self._invalidate(f"Đã chọn thuật toán {algorithm}.")
 
+    def _set_dls_limit(self, delta: int):
+        new_limit = max(0, min(50, self.dls_limit + delta))
+        if new_limit != self.dls_limit:
+            self.dls_limit = new_limit
+            self._invalidate(f"Đã đặt giới hạn độ sâu DLS = {self.dls_limit}.")
+
     def _active_algorithms(self):
         return [self.selected_algorithm]
 
@@ -232,9 +242,11 @@ class SearchStudio:
                 cfg = ALGORITHMS[name]
                 if cfg.get("uses_cost"):
                     res = cfg["search"](start, is_goal, next_states, cost_fn=cost_fn)
+                elif cfg.get("uses_limit"):
+                    res = cfg["search"](start, is_goal, next_states, limit=self.dls_limit)
                 else:
                     res = cfg["search"](start, is_goal, next_states)
-                if res is not None and res.total_cost is None:
+                if res is not None and not res.cutoff and res.total_cost is None:
                     res.total_cost = sum(cost_fn(action) for action in res.actions)
                 results[name] = res
                 durations[name] = time.perf_counter() - started
@@ -260,13 +272,19 @@ class SearchStudio:
         else:
             algo_name = next(iter(results))
             res = results[algo_name]
-            steps = len(res.actions) if res else 0
-            self.notice = f"{algo_name} đã tìm xong lời giải gồm {steps} bước. Nhấn Phát hoặc → để xem."
+            if res is not None and res.cutoff:
+                self.notice = f"{algo_name} chạm giới hạn độ sâu (limit = {self.dls_limit}). Hãy tăng limit rồi chạy lại."
+            else:
+                steps = len(res.actions) if res else 0
+                self.notice = f"{algo_name} đã tìm xong lời giải gồm {steps} bước. Nhấn Phát hoặc → để xem."
 
     def _play(self):
         active = [self.results[name] for name in self._active_algorithms()]
         if not any(active):
             self._run_search()
+            return
+        if all(result is None or result.cutoff for result in active):
+            self.notice = f"Chưa có lời giải ở limit = {self.dls_limit}. Hãy tăng giới hạn độ sâu."
             return
         max_steps = max(len(result.actions) for result in active if result is not None)
         if not self.playing and self.frame_index >= max_steps:
@@ -280,6 +298,8 @@ class SearchStudio:
         if not any(active):
             if delta > 0:
                 self._run_search()
+            return
+        if all(result is None or result.cutoff for result in active):
             return
         max_steps = max(len(result.actions) for result in active if result is not None)
         self.frame_index = max(0, min(max_steps, self.frame_index + delta))
@@ -470,6 +490,8 @@ class SearchStudio:
             return "dfs"
         if algo == "UCS":
             return "ucs"
+        if algo == "DLS":
+            return "dls"
         return f"dot_{ALGORITHMS[algo].get('theme', 'blue')}"
 
     def _draw_topbar(self, mouse_pos):
@@ -589,6 +611,8 @@ class SearchStudio:
                     draw_dfs_icon(self.screen, icon_x + 1, icon_y, icon_color)
                 elif icon == "ucs":
                     draw_ucs_icon(self.screen, icon_x + 1, icon_y, icon_color)
+                elif icon == "dls":
+                    draw_dls_icon(self.screen, icon_x + 1, icon_y, icon_color)
                 elif icon == "theme":
                     draw_theme_icon(self.screen, icon_x, icon_y, icon_color, self.theme.name == "dark")
                 elif icon.startswith("dot_"):
@@ -669,6 +693,8 @@ class SearchStudio:
                 draw_dfs_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "ucs":
                 draw_ucs_icon(self.screen, icon_cx, icon_cy, icon_col)
+            elif icon_type == "dls":
+                draw_dls_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "puzzle":
                 draw_puzzle_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "vacuum":
@@ -711,7 +737,7 @@ class SearchStudio:
         else:
             self._draw_vacuum_setup(mouse_pos)
 
-        self._draw_algo_info_box()
+        self._draw_algo_info_box(mouse_pos)
 
     def _draw_puzzle_setup(self, mouse_pos):
         self._text("8 Puzzle · Bảng 3×3", self.fonts.h2, self.theme.ink, (46, 146))
@@ -853,7 +879,7 @@ class SearchStudio:
 
         self._center("Nhấn vào phòng bất kỳ để đổi Sạch / Bẩn", self.fonts.small, self.theme.muted, (232, 574))
 
-    def _draw_algo_info_box(self):
+    def _draw_algo_info_box(self, mouse_pos):
         box = pygame.Rect(46, 616, 372, 130)
         draw_rounded(self.screen, box, self.theme.card_alt, 14, outline=self.theme.line)
         accent, pale, border = self._accent()
@@ -866,6 +892,16 @@ class SearchStudio:
 
         subtitle = ALGORITHMS[self.selected_algorithm]["subtitle"]
         self._text(subtitle, self.fonts.small, self.theme.ink_soft, (box.x + 26, box.y + 48))
+
+        if self.selected_algorithm == "DLS":
+            self._text("Giới hạn độ sâu (limit):", self.fonts.small_sb, self.theme.ink, (box.x + 26, box.y + 84))
+            stepper = pygame.Rect(box.x + 206, box.y + 76, 148, 36)
+            draw_rounded(self.screen, stepper, self.theme.card, 10, outline=self.theme.line)
+            self._add_button((stepper.x + 4, stepper.y + 4, 30, 28), "−", lambda: self._set_dls_limit(-1), "neutral")
+            self._center(str(self.dls_limit), self.fonts.body_sb, accent, stepper.center)
+            self._add_button((stepper.right - 34, stepper.y + 4, 30, 28), "+", lambda: self._set_dls_limit(1), "neutral")
+            self._render_buttons(mouse_pos)
+            return
 
         if self.selected_algorithm == "UCS":
             if self.game == "puzzle":
@@ -899,6 +935,8 @@ class SearchStudio:
             status_txt, s_key = f"Đang chạy{dots}", "blue"
         elif result is None:
             status_txt, s_key = "Chờ chạy", "neutral"
+        elif result.cutoff:
+            status_txt, s_key = "Chạm giới hạn", "amber"
         elif self.frame_index >= len(result.actions):
             status_txt, s_key = "Hoàn tất", "green"
         else:
@@ -917,8 +955,9 @@ class SearchStudio:
             else:
                 self._center(status_txt, self.fonts.micro, sa, st_rect.center)
 
+        is_solved = result is not None and not result.cutoff
         cost_val = "—"
-        if result is not None:
+        if is_solved:
             total_cost = result.total_cost
             if total_cost is None:
                 cost_fn = eight_puzzle.action_cost if self.game == "puzzle" else vacuum.action_cost
@@ -928,7 +967,7 @@ class SearchStudio:
         metrics = [
             ("MỞ RỘNG", f"{result.expanded:,}" if result else "—", "trạng thái đã xét"),
             ("ĐÃ THẤY", f"{result.discovered:,}" if result else "—", "trạng thái đã sinh"),
-            ("SỐ BƯỚC", str(len(result.actions)) if result else "—", "độ dài lời giải"),
+            ("SỐ BƯỚC", str(len(result.actions)) if is_solved else "—", "độ dài lời giải"),
             ("CHI PHÍ", cost_val, "tổng trọng số"),
             ("THỜI GIAN", f"{elapsed * 1000:.1f} ms" if result else "—", "thời gian xử lý"),
         ]
@@ -994,6 +1033,10 @@ class SearchStudio:
             action_code = "START"
             action_text = "Chưa mô phỏng"
             sub_text = f"Nhấn Chạy {self.selected_algorithm} để tìm lời giải"
+        elif result.cutoff:
+            action_code = "START"
+            action_text = "CHẠM GIỚI HẠN"
+            sub_text = f"Chưa thấy đích trong limit = {self.dls_limit}"
         elif self.frame_index == 0:
             action_code = "START"
             action_text = "BẮT ĐẦU"
@@ -1088,15 +1131,14 @@ class SearchStudio:
 
         action_label = ACTION_LABELS.get(action_code, action_code)
         step_w = vacuum.action_cost(action_code) if action_code != "START" else 0
-        cap_text = (
-            f"Vị trí hiện tại: Phòng {position + 1} · Sẵn sàng mô phỏng"
-            if result is None
-            else (
-                f"Hành động: {action_label} (+{step_w}) · Robot ở Phòng {position + 1}"
-                if step_w
-                else f"Hành động: {action_label} · Robot ở Phòng {position + 1}"
-            )
-        )
+        if result is None:
+            cap_text = f"Vị trí hiện tại: Phòng {position + 1} · Sẵn sàng mô phỏng"
+        elif result.cutoff:
+            cap_text = f"DLS dừng tại limit = {self.dls_limit} · Hãy tăng giới hạn độ sâu"
+        elif step_w:
+            cap_text = f"Hành động: {action_label} (+{step_w}) · Robot ở Phòng {position + 1}"
+        else:
+            cap_text = f"Hành động: {action_label} · Robot ở Phòng {position + 1}"
         cap_pill = pygame.Rect(stage.centerx - 220, stage.bottom - 52, 440, 34)
         draw_rounded(self.screen, cap_pill, self.theme.card, 12, outline=border if result else self.theme.line)
         draw_direction_arrow(self.screen, cap_pill.x + 22, cap_pill.centery, action_code, accent if result else self.theme.muted, radius=8)
@@ -1114,6 +1156,22 @@ class SearchStudio:
             empty_msg = pygame.Rect(480, 696, 754, 48)
             draw_rounded(self.screen, empty_msg, self.theme.card_alt, 12, outline=self.theme.line)
             self._center("Các bước lời giải sẽ hiển thị tại đây để bạn theo dõi hoặc nhảy đến từng bước.", self.fonts.small, self.theme.muted, empty_msg.center)
+            return
+
+        if result.cutoff:
+            a_accent, a_pale, a_border = self._accent("amber")
+            info_surf = self.fonts.small.render(f"Chạm giới hạn độ sâu (limit = {self.dls_limit})", True, a_accent)
+            self.screen.blit(info_surf, (1234 - info_surf.get_width(), 654))
+            bar = pygame.Rect(480, 678, 754, 6)
+            draw_rounded(self.screen, bar, self.theme.pill_track, 3)
+            cut_msg = pygame.Rect(480, 696, 754, 48)
+            draw_rounded(self.screen, cut_msg, a_pale, 12, outline=a_border)
+            self._center(
+                f"DLS đã dừng tại độ sâu limit = {self.dls_limit} mà chưa gặp đích. Hãy tăng giới hạn ở bảng bên trái.",
+                self.fonts.small_sb,
+                a_accent,
+                cut_msg.center,
+            )
             return
 
         total = len(result.actions)
@@ -1173,6 +1231,8 @@ class SearchStudio:
         notice_low = self.notice.lower()
         if "không giải được" in notice_low or "không thể" in notice_low or "không tìm thấy" in notice_low:
             dot_color, text_color = self._accent("red")[0], self._accent("red")[0]
+        elif "chạm giới hạn" in notice_low or "tăng giới hạn" in notice_low:
+            dot_color, text_color = self._accent("amber")[0], self._accent("amber")[0]
         elif "đang chạy" in notice_low:
             dot_color, text_color = self._accent("blue")[0], self._accent("blue")[0]
         elif "tìm xong" in notice_low or "hoàn tất" in notice_low or "hết lời giải" in notice_low:

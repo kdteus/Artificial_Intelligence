@@ -1,6 +1,6 @@
 # Search Studio
 
-Ứng dụng trực quan hóa thuật toán tìm kiếm (**BFS**, **DFS**, **UCS**) cho **8 Puzzle** và **Máy hút bụi**.
+Ứng dụng trực quan hóa thuật toán tìm kiếm (**BFS**, **DFS**, **UCS**, **DLS**) cho **8 Puzzle** và **Máy hút bụi**.
 
 ## Chạy ứng dụng
 
