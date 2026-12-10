@@ -15,6 +15,16 @@ def action_cost(action: str) -> int:
     return ACTION_COSTS.get(action, 1)
 
 
+def heuristic(state: State) -> int:
+    total = 0
+    for idx, val in enumerate(state):
+        if val != 0:
+            r1, c1 = divmod(idx, 3)
+            r2, c2 = divmod(GOAL.index(val), 3)
+            total += abs(r1 - r2) + 2 * abs(c1 - c2)
+    return total
+
+
 def successors(state: State) -> list[tuple[str, State]]:
     blank = state.index(0)
     row, col = divmod(blank, 3)

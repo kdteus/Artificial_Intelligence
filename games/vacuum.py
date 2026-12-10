@@ -10,6 +10,11 @@ def action_cost(action: str) -> int:
     return ACTION_COSTS.get(action, 1)
 
 
+def heuristic(state: State) -> int:
+    _, dirty = state
+    return 2 * sum(1 for is_dirty in dirty if is_dirty)
+
+
 def make_start(room_count: int, dirty: tuple[bool, ...] | None = None, start: int = 0) -> State:
     if room_count < 2:
         raise ValueError("The vacuum world needs at least two rooms.")

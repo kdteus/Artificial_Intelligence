@@ -184,3 +184,102 @@ def depth_limited_search(
     if status == "cutoff":
         return SearchResult([start], [], expanded, len(best_depth), cutoff=True)
     return None
+
+
+def iterative_deepening_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    max_depth: int = 60,
+) -> SearchResult[State, Action] | None:
+    """Return a shallowest path using Iterative Deepening Search."""
+    total_expanded = 0
+    max_discovered = 1
+    for limit in range(max_depth + 1):
+        res = depth_limited_search(start, is_goal, successors, limit=limit)
+        if res is None:
+            return None
+        total_expanded += res.expanded
+        max_discovered = max(max_discovered, res.discovered)
+        if not res.cutoff:
+            return SearchResult(
+                res.states,
+                res.actions,
+                total_expanded,
+                max_discovered,
+            )
+    return SearchResult([start], [], total_expanded, max_discovered, cutoff=True)
+
+
+def greedy_best_first_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    heuristic_fn: Callable[[State], float | int],
+    cost_fn: Callable[[Action], float | int] | None = None,
+) -> SearchResult[State, Action] | None:
+    """Return a path prioritizing lowest heuristic estimate h(n)."""
+    if is_goal(start):
+        return _reconstruct(start, start, {start: None}, 0, 0)
+
+    order = count()
+    frontier: list[tuple[float | int, int, float | int, State]] = [(heuristic_fn(start), next(order), 0, start)]
+    parents: dict[State, tuple[State, Action] | None] = {start: None}
+    closed: set[State] = set()
+    expanded = 0
+
+    while frontier:
+        _, _, g_cost, state = heapq.heappop(frontier)
+        if state in closed:
+            continue
+        closed.add(state)
+        expanded += 1
+        if is_goal(state):
+            return _reconstruct(start, state, parents, expanded, g_cost)
+        for action, child in successors(state):
+            if child in parents:
+                continue
+            parents[child] = (state, action)
+            step_cost = cost_fn(action) if cost_fn is not None else 1
+            heapq.heappush(frontier, (heuristic_fn(child), next(order), g_cost + step_cost, child))
+    return None
+
+
+def a_star_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    heuristic_fn: Callable[[State], float | int],
+    cost_fn: Callable[[Action], float | int] | None = None,
+) -> SearchResult[State, Action] | None:
+    """Return a minimum-cost path using A* Search (f(n) = g(n) + h(n))."""
+    if is_goal(start):
+        return _reconstruct(start, start, {start: None}, 0, 0)
+
+    order = count()
+    h0 = heuristic_fn(start)
+    frontier: list[tuple[float | int, int, float | int, State]] = [(h0, next(order), 0, start)]
+    parents: dict[State, tuple[State, Action] | None] = {start: None}
+    best_g: dict[State, float | int] = {start: 0}
+    closed: set[State] = set()
+    expanded = 0
+
+    while frontier:
+        _, _, g_cost, state = heapq.heappop(frontier)
+        if state in closed or g_cost > best_g[state]:
+            continue
+        closed.add(state)
+        expanded += 1
+        if is_goal(state):
+            return _reconstruct(start, state, parents, expanded, g_cost)
+        for action, child in successors(state):
+            if child in closed:
+                continue
+            step_cost = cost_fn(action) if cost_fn is not None else 1
+            new_g = g_cost + step_cost
+            if new_g < best_g.get(child, float("inf")):
+                best_g[child] = new_g
+                parents[child] = (state, action)
+                f_cost = new_g + heuristic_fn(child)
+                heapq.heappush(frontier, (f_cost, next(order), new_g, child))
+    return None

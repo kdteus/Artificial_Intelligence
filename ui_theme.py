@@ -63,6 +63,8 @@ LIGHT_THEME = Theme(
         "green": ((5, 150, 105), (236, 253, 245), (167, 243, 208)),
         "amber": ((217, 119, 6), (255, 251, 235), (253, 230, 138)),
         "red": ((225, 29, 72), (255, 241, 242), (254, 205, 211)),
+        "teal": ((13, 148, 136), (240, 253, 250), (153, 246, 228)),
+        "indigo": ((79, 70, 229), (238, 242, 255), (199, 210, 254)),
     },
 )
 
@@ -95,6 +97,8 @@ DARK_THEME = Theme(
         "green": ((52, 211, 153), (19, 54, 46), (16, 185, 129)),
         "amber": ((251, 191, 36), (56, 41, 21), (217, 119, 6)),
         "red": ((251, 113, 133), (61, 24, 37), (225, 29, 72)),
+        "teal": ((45, 212, 191), (19, 58, 56), (20, 184, 166)),
+        "indigo": ((129, 140, 248), (35, 38, 82), (99, 102, 241)),
     },
 )
 
@@ -297,6 +301,34 @@ def draw_dls_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, i
     pygame.draw.circle(surface, color, p1, 2)
     pygame.draw.circle(surface, color, p2, 2)
     pygame.draw.line(surface, color, (cx - 6, cy + 5), (cx + 6, cy + 5), 2)
+
+
+def draw_ids_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pygame.draw.line(surface, color, (cx - 5, cy - 5), (cx + 5, cy - 5), 2)
+    pygame.draw.line(surface, color, (cx - 5, cy), (cx + 5, cy), 2)
+    pygame.draw.line(surface, color, (cx - 5, cy + 5), (cx + 5, cy + 5), 2)
+    pygame.draw.circle(surface, color, (cx - 5, cy - 5), 2)
+    pygame.draw.circle(surface, color, (cx, cy), 2)
+    pygame.draw.circle(surface, color, (cx + 5, cy + 5), 2)
+
+
+def draw_greedy_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pts = [(cx + 1, cy - 7), (cx - 5, cy + 1), (cx, cy + 1), (cx - 1, cy + 7), (cx + 5, cy - 1), (cx, cy - 1)]
+    pygame.draw.polygon(surface, color, pts)
+
+
+def draw_astar_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pts = [
+        (cx, cy - 7),
+        (cx + 2, cy - 2),
+        (cx + 7, cy),
+        (cx + 2, cy + 2),
+        (cx, cy + 7),
+        (cx - 2, cy + 2),
+        (cx - 7, cy),
+        (cx - 2, cy - 2),
+    ]
+    pygame.draw.polygon(surface, color, pts)
 
 
 def draw_popover(surface: pygame.Surface, rect: pygame.Rect, theme: Theme, radius: int = 16) -> None:

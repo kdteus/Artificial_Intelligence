@@ -38,6 +38,7 @@ from ui_theme import (
     FontSet,
     Theme,
     blend,
+    draw_astar_icon,
     draw_bfs_icon,
     draw_card,
     draw_check_icon,
@@ -47,6 +48,8 @@ from ui_theme import (
     draw_dfs_icon,
     draw_direction_arrow,
     draw_dls_icon,
+    draw_greedy_icon,
+    draw_ids_icon,
     draw_logo,
     draw_pause_icon,
     draw_play_icon,
@@ -88,6 +91,9 @@ ALGO_NOTES = {
     "DFS": "Đi sâu hết nhánh hiện tại rồi quay lui; tốn ít bộ nhớ hơn nhưng không đảm bảo ngắn nhất.",
     "UCS": "Luôn mở rộng trạng thái có tổng chi phí thấp nhất từ gốc, đảm bảo tối ưu theo trọng số.",
     "DLS": "Duyệt theo chiều sâu nhưng dừng ở độ sâu tối đa (limit) để tránh đi quá xa.",
+    "IDS": "Chạy DLS lặp với limit tăng dần 0, 1, 2... giúp tiết kiệm bộ nhớ mà vẫn tối ưu số bước.",
+    "Greedy": "Chọn nút có ước lượng tới đích h(n) nhỏ nhất; tìm rất nhanh nhưng chưa chắc tối ưu chi phí.",
+    "A*": "Đánh giá f(n) = g(n) + h(n); tìm lời giải chi phí tối ưu và mở rộng ít trạng thái hơn UCS.",
 }
 
 ALGO_BADGES = {
@@ -95,6 +101,9 @@ ALGO_BADGES = {
     "DFS": "Tìm sâu",
     "UCS": "Chi phí tối ưu",
     "DLS": "Giới hạn sâu",
+    "IDS": "Lặp sâu",
+    "Greedy": "Tham lam h(n)",
+    "A*": "f = g + h",
 }
 
 GAME_OPTIONS = [
@@ -221,11 +230,13 @@ class SearchStudio:
             next_states = eight_puzzle.successors
             is_goal = lambda state: state == goal
             cost_fn = eight_puzzle.action_cost
+            heuristic_fn = eight_puzzle.heuristic
         else:
             start = vacuum.make_start(self.vacuum_count, tuple(self.vacuum_dirty), self.vacuum_start)
             next_states = vacuum.successors
             is_goal = vacuum.is_goal
             cost_fn = vacuum.action_cost
+            heuristic_fn = vacuum.heuristic
 
         self.job_version += 1
         version = self.job_version
@@ -240,7 +251,9 @@ class SearchStudio:
             for name in selected:
                 started = time.perf_counter()
                 cfg = ALGORITHMS[name]
-                if cfg.get("uses_cost"):
+                if cfg.get("uses_heuristic"):
+                    res = cfg["search"](start, is_goal, next_states, heuristic_fn=heuristic_fn, cost_fn=cost_fn)
+                elif cfg.get("uses_cost"):
                     res = cfg["search"](start, is_goal, next_states, cost_fn=cost_fn)
                 elif cfg.get("uses_limit"):
                     res = cfg["search"](start, is_goal, next_states, limit=self.dls_limit)
@@ -492,6 +505,12 @@ class SearchStudio:
             return "ucs"
         if algo == "DLS":
             return "dls"
+        if algo == "IDS":
+            return "ids"
+        if algo == "Greedy":
+            return "greedy"
+        if algo == "A*":
+            return "astar"
         return f"dot_{ALGORITHMS[algo].get('theme', 'blue')}"
 
     def _draw_topbar(self, mouse_pos):
@@ -545,6 +564,8 @@ class SearchStudio:
                 "green": (5, 150, 105),
                 "amber": (217, 119, 6),
                 "red": (225, 29, 72),
+                "teal": (13, 148, 136),
+                "indigo": (79, 70, 229),
             }.get(key, (37, 99, 235))
         return self._accent(key)[0]
 
@@ -613,6 +634,12 @@ class SearchStudio:
                     draw_ucs_icon(self.screen, icon_x + 1, icon_y, icon_color)
                 elif icon == "dls":
                     draw_dls_icon(self.screen, icon_x + 1, icon_y, icon_color)
+                elif icon == "ids":
+                    draw_ids_icon(self.screen, icon_x + 1, icon_y, icon_color)
+                elif icon == "greedy":
+                    draw_greedy_icon(self.screen, icon_x + 1, icon_y, icon_color)
+                elif icon == "astar":
+                    draw_astar_icon(self.screen, icon_x + 1, icon_y, icon_color)
                 elif icon == "theme":
                     draw_theme_icon(self.screen, icon_x, icon_y, icon_color, self.theme.name == "dark")
                 elif icon.startswith("dot_"):
@@ -662,16 +689,16 @@ class SearchStudio:
             ]
             menu_x, menu_w, header_text = 424, 360, "Chọn trò chơi"
 
-        row_h = 62
-        row_gap = 4
-        header_h = 36
+        row_h = 56 if len(options) > 4 else 62
+        row_gap = 3 if len(options) > 4 else 4
+        header_h = 34 if len(options) > 4 else 36
         pad = 10
         menu_h = pad + header_h + len(options) * row_h + max(0, len(options) - 1) * row_gap + pad
         menu_rect = pygame.Rect(menu_x, 84, menu_w, menu_h)
         self.menu_rect = menu_rect
         draw_popover(self.screen, menu_rect, self.theme, radius=16)
 
-        self._text(header_text, self.fonts.small_sb, self.theme.muted, (menu_rect.x + 18, menu_rect.y + 14))
+        self._text(header_text, self.fonts.small_sb, self.theme.muted, (menu_rect.x + 18, menu_rect.y + 12))
 
         y = menu_rect.y + pad + header_h
         for title, badge, desc, icon_type, theme_key, selected, callback in options:
@@ -685,7 +712,7 @@ class SearchStudio:
                 draw_rounded(self.screen, row_rect, row_fill, 12)
 
             icon_cx = row_rect.x + 22
-            icon_cy = row_rect.y + 22
+            icon_cy = row_rect.y + (20 if row_h < 60 else 22)
             icon_col = opt_accent if (selected or hovered) else self.theme.ink_soft
             if icon_type == "bfs":
                 draw_bfs_icon(self.screen, icon_cx, icon_cy, icon_col)
@@ -695,6 +722,12 @@ class SearchStudio:
                 draw_ucs_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "dls":
                 draw_dls_icon(self.screen, icon_cx, icon_cy, icon_col)
+            elif icon_type == "ids":
+                draw_ids_icon(self.screen, icon_cx, icon_cy, icon_col)
+            elif icon_type == "greedy":
+                draw_greedy_icon(self.screen, icon_cx, icon_cy, icon_col)
+            elif icon_type == "astar":
+                draw_astar_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "puzzle":
                 draw_puzzle_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "vacuum":
@@ -702,15 +735,17 @@ class SearchStudio:
             elif icon_type.startswith("dot_"):
                 pygame.draw.circle(self.screen, opt_accent, (icon_cx, icon_cy), 5)
 
+            title_y = row_rect.y + (7 if row_h < 60 else 10)
+            desc_y = row_rect.y + (30 if row_h < 60 else 34)
             title_surf = self.fonts.body_sb.render(title, True, self.theme.ink)
             tx = row_rect.x + 44
-            self.screen.blit(title_surf, (tx, row_rect.y + 10))
+            self.screen.blit(title_surf, (tx, title_y))
 
             if badge:
                 badge_surf = self.fonts.micro.render(badge, True, opt_accent if selected else self.theme.muted)
                 bw = badge_surf.get_width() + 16
                 bx = tx + title_surf.get_width() + 10
-                b_rect = pygame.Rect(bx, row_rect.y + 11, bw, 20)
+                b_rect = pygame.Rect(bx, title_y + 1, bw, 20)
                 draw_rounded(
                     self.screen,
                     b_rect,
@@ -718,9 +753,9 @@ class SearchStudio:
                     10,
                     outline=opt_border if selected else self.theme.line,
                 )
-                self.screen.blit(badge_surf, (bx + 8, row_rect.y + 13))
+                self.screen.blit(badge_surf, (bx + 8, title_y + 3))
 
-            self._text(desc, self.fonts.small, self.theme.muted, (tx, row_rect.y + 34))
+            self._text(desc, self.fonts.small, self.theme.muted, (tx, desc_y))
 
             if selected:
                 draw_check_icon(self.screen, row_rect.right - 18, row_rect.centery, opt_accent)
@@ -908,6 +943,11 @@ class SearchStudio:
                 note = "Trọng số 8 Puzzle: Lên / Xuống = 1 · Trái / Phải = 2. Luôn chọn đường có tổng chi phí nhỏ nhất."
             else:
                 note = "Trọng số Máy hút bụi: Trái / Phải = 1 · Hút bụi = 2. Luôn chọn đường có tổng chi phí nhỏ nhất."
+        elif self.selected_algorithm in ("Greedy", "A*"):
+            if self.game == "puzzle":
+                note = "Heuristic h(n) = Σ(|Δhàng| + 2·|Δcột|). Trọng số: Lên/Xuống = 1 · Trái/Phải = 2."
+            else:
+                note = "Heuristic h(n) = 2 × số phòng bẩn. Trọng số: Trái/Phải = 1 · Hút bụi = 2."
         else:
             note = ALGO_NOTES.get(
                 self.selected_algorithm,
@@ -1056,6 +1096,14 @@ class SearchStudio:
         draw_direction_arrow(self.screen, icon_box.centerx, icon_box.centery, action_code, accent, radius=13)
 
         self._text(action_text, self.fonts.action_lg, accent if result else self.theme.ink, (panel.x + 92, panel.y + 53))
+        if ALGORITHMS[self.selected_algorithm].get("uses_heuristic") and result is not None and not result.cutoff:
+            idx_step = min(self.frame_index, len(result.actions))
+            g_val = sum(eight_puzzle.action_cost(a) for a in result.actions[:idx_step])
+            h_val = eight_puzzle.heuristic(state)
+            if self.selected_algorithm == "A*":
+                sub_text = f"g={g_val} · h={h_val} · f={g_val + h_val}"
+            else:
+                sub_text = f"h(n) = {h_val} · chi phí g={g_val}"
         self._text(sub_text, self.fonts.small, self.theme.muted, (panel.x + 92, panel.y + 84))
 
         pygame.draw.line(self.screen, self.theme.line, (panel.x + 22, panel.y + 128), (panel.right - 22, panel.y + 128), 1)
@@ -1135,6 +1183,14 @@ class SearchStudio:
             cap_text = f"Vị trí hiện tại: Phòng {position + 1} · Sẵn sàng mô phỏng"
         elif result.cutoff:
             cap_text = f"DLS dừng tại limit = {self.dls_limit} · Hãy tăng giới hạn độ sâu"
+        elif ALGORITHMS[self.selected_algorithm].get("uses_heuristic"):
+            idx_step = min(self.frame_index, len(result.actions))
+            g_val = sum(vacuum.action_cost(a) for a in result.actions[:idx_step])
+            h_val = vacuum.heuristic(state)
+            if self.selected_algorithm == "A*":
+                cap_text = f"{action_label} · g={g_val}, h={h_val}, f={g_val + h_val}"
+            else:
+                cap_text = f"{action_label} · h={h_val}, g={g_val}"
         elif step_w:
             cap_text = f"Hành động: {action_label} (+{step_w}) · Robot ở Phòng {position + 1}"
         else:
