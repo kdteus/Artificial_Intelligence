@@ -7,6 +7,7 @@ from .search import (
     depth_limited_search,
     greedy_best_first_search,
     iterative_deepening_search,
+    recursive_best_first_search,
     uniform_cost_search,
 )
 
@@ -49,6 +50,13 @@ ALGORITHMS = {
         "search": a_star_search,
         "subtitle": "Kết hợp f(n) = g(n) + h(n) · tối ưu trọng số",
         "theme": "indigo",
+        "uses_cost": True,
+        "uses_heuristic": True,
+    },
+    "RBFS": {
+        "search": recursive_best_first_search,
+        "subtitle": "Tìm tốt nhất đầu tiên đệ quy · tiết kiệm bộ nhớ",
+        "theme": "cyan",
         "uses_cost": True,
         "uses_heuristic": True,
     },

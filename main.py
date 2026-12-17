@@ -55,6 +55,7 @@ from ui_theme import (
     draw_play_icon,
     draw_popover,
     draw_puzzle_icon,
+    draw_rbfs_icon,
     draw_robot,
     draw_rounded,
     draw_shuffle_icon,
@@ -94,6 +95,7 @@ ALGO_NOTES = {
     "IDS": "Chạy DLS lặp với limit tăng dần 0, 1, 2... giúp tiết kiệm bộ nhớ mà vẫn tối ưu số bước.",
     "Greedy": "Chọn nút có ước lượng tới đích h(n) nhỏ nhất; tìm rất nhanh nhưng chưa chắc tối ưu chi phí.",
     "A*": "Đánh giá f(n) = g(n) + h(n); tìm lời giải chi phí tối ưu và mở rộng ít trạng thái hơn UCS.",
+    "RBFS": "Giống A* nhưng dùng đệ quy theo ngưỡng f_limit nên tốn rất ít bộ nhớ và vẫn tối ưu trọng số.",
 }
 
 ALGO_BADGES = {
@@ -104,6 +106,7 @@ ALGO_BADGES = {
     "IDS": "Lặp sâu",
     "Greedy": "Tham lam h(n)",
     "A*": "f = g + h",
+    "RBFS": "Đệ quy f-limit",
 }
 
 GAME_OPTIONS = [
@@ -511,6 +514,8 @@ class SearchStudio:
             return "greedy"
         if algo == "A*":
             return "astar"
+        if algo == "RBFS":
+            return "rbfs"
         return f"dot_{ALGORITHMS[algo].get('theme', 'blue')}"
 
     def _draw_topbar(self, mouse_pos):
@@ -566,6 +571,7 @@ class SearchStudio:
                 "red": (225, 29, 72),
                 "teal": (13, 148, 136),
                 "indigo": (79, 70, 229),
+                "cyan": (2, 132, 199),
             }.get(key, (37, 99, 235))
         return self._accent(key)[0]
 
@@ -640,6 +646,8 @@ class SearchStudio:
                     draw_greedy_icon(self.screen, icon_x + 1, icon_y, icon_color)
                 elif icon == "astar":
                     draw_astar_icon(self.screen, icon_x + 1, icon_y, icon_color)
+                elif icon == "rbfs":
+                    draw_rbfs_icon(self.screen, icon_x + 1, icon_y, icon_color)
                 elif icon == "theme":
                     draw_theme_icon(self.screen, icon_x, icon_y, icon_color, self.theme.name == "dark")
                 elif icon.startswith("dot_"):
@@ -689,7 +697,7 @@ class SearchStudio:
             ]
             menu_x, menu_w, header_text = 424, 360, "Chọn trò chơi"
 
-        row_h = 56 if len(options) > 4 else 62
+        row_h = 54 if len(options) > 6 else (56 if len(options) > 4 else 62)
         row_gap = 3 if len(options) > 4 else 4
         header_h = 34 if len(options) > 4 else 36
         pad = 10
@@ -728,6 +736,8 @@ class SearchStudio:
                 draw_greedy_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "astar":
                 draw_astar_icon(self.screen, icon_cx, icon_cy, icon_col)
+            elif icon_type == "rbfs":
+                draw_rbfs_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "puzzle":
                 draw_puzzle_icon(self.screen, icon_cx, icon_cy, icon_col)
             elif icon_type == "vacuum":
@@ -943,7 +953,7 @@ class SearchStudio:
                 note = "Trọng số 8 Puzzle: Lên / Xuống = 1 · Trái / Phải = 2. Luôn chọn đường có tổng chi phí nhỏ nhất."
             else:
                 note = "Trọng số Máy hút bụi: Trái / Phải = 1 · Hút bụi = 2. Luôn chọn đường có tổng chi phí nhỏ nhất."
-        elif self.selected_algorithm in ("Greedy", "A*"):
+        elif self.selected_algorithm in ("Greedy", "A*", "RBFS"):
             if self.game == "puzzle":
                 note = "Heuristic h(n) = Σ(|Δhàng| + 2·|Δcột|). Trọng số: Lên/Xuống = 1 · Trái/Phải = 2."
             else:
@@ -1100,7 +1110,7 @@ class SearchStudio:
             idx_step = min(self.frame_index, len(result.actions))
             g_val = sum(eight_puzzle.action_cost(a) for a in result.actions[:idx_step])
             h_val = eight_puzzle.heuristic(state)
-            if self.selected_algorithm == "A*":
+            if self.selected_algorithm in ("A*", "RBFS"):
                 sub_text = f"g={g_val} · h={h_val} · f={g_val + h_val}"
             else:
                 sub_text = f"h(n) = {h_val} · chi phí g={g_val}"
@@ -1187,7 +1197,7 @@ class SearchStudio:
             idx_step = min(self.frame_index, len(result.actions))
             g_val = sum(vacuum.action_cost(a) for a in result.actions[:idx_step])
             h_val = vacuum.heuristic(state)
-            if self.selected_algorithm == "A*":
+            if self.selected_algorithm in ("A*", "RBFS"):
                 cap_text = f"{action_label} · g={g_val}, h={h_val}, f={g_val + h_val}"
             else:
                 cap_text = f"{action_label} · h={h_val}, g={g_val}"

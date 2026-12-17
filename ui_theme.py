@@ -65,6 +65,7 @@ LIGHT_THEME = Theme(
         "red": ((225, 29, 72), (255, 241, 242), (254, 205, 211)),
         "teal": ((13, 148, 136), (240, 253, 250), (153, 246, 228)),
         "indigo": ((79, 70, 229), (238, 242, 255), (199, 210, 254)),
+        "cyan": ((2, 132, 199), (224, 242, 254), (186, 230, 253)),
     },
 )
 
@@ -99,6 +100,7 @@ DARK_THEME = Theme(
         "red": ((251, 113, 133), (61, 24, 37), (225, 29, 72)),
         "teal": ((45, 212, 191), (19, 58, 56), (20, 184, 166)),
         "indigo": ((129, 140, 248), (35, 38, 82), (99, 102, 241)),
+        "cyan": ((56, 189, 248), (18, 49, 74), (14, 165, 233)),
     },
 )
 
@@ -329,6 +331,12 @@ def draw_astar_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int,
         (cx - 2, cy - 2),
     ]
     pygame.draw.polygon(surface, color, pts)
+
+
+def draw_rbfs_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pygame.draw.arc(surface, color, (cx - 6, cy - 6, 12, 12), 0.5, 5.4, 2)
+    pygame.draw.polygon(surface, color, [(cx + 4, cy - 5), (cx + 7, cy - 1), (cx + 2, cy - 1)])
+    pygame.draw.circle(surface, color, (cx, cy), 2)
 
 
 def draw_popover(surface: pygame.Surface, rect: pygame.Rect, theme: Theme, radius: int = 16) -> None:

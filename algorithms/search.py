@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass
 import heapq
 from itertools import count
+import math
 from typing import Callable, Generic, Hashable, TypeVar
 
 State = TypeVar("State", bound=Hashable)
@@ -283,3 +284,79 @@ def a_star_search(
                 f_cost = new_g + heuristic_fn(child)
                 heapq.heappush(frontier, (f_cost, next(order), new_g, child))
     return None
+
+
+def recursive_best_first_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    heuristic_fn: Callable[[State], float | int],
+    cost_fn: Callable[[Action], float | int] | None = None,
+) -> SearchResult[State, Action] | None:
+    """Return a minimum-cost path using Recursive Best-First Search (RBFS)."""
+    expanded = 0
+    seen: set[State] = {start}
+    active_path: set[State] = {start}
+
+    def rbfs(
+        state: State,
+        g_cost: float | int,
+        f_val: float | int,
+        f_limit: float | int,
+        states_path: list[State],
+        actions_path: list[Action],
+    ) -> tuple[SearchResult[State, Action] | None, float | int]:
+        nonlocal expanded
+        expanded += 1
+        if is_goal(state):
+            return SearchResult(
+                list(states_path),
+                list(actions_path),
+                expanded,
+                len(seen),
+                total_cost=g_cost,
+            ), f_val
+
+        children: list[list[object]] = []
+        for action, child in successors(state):
+            if child in active_path:
+                continue
+            seen.add(child)
+            step_cost = cost_fn(action) if cost_fn is not None else 1
+            child_g = g_cost + step_cost
+            child_f = max(child_g + heuristic_fn(child), f_val)
+            children.append([child_f, child, child_g, action])
+
+        if not children:
+            return None, math.inf
+
+        while True:
+            children.sort(key=lambda item: item[0])
+            best = children[0]
+            best_f = best[0]
+            if best_f > f_limit:
+                return None, best_f
+            alt_f = children[1][0] if len(children) > 1 else math.inf
+            best_state = best[1]
+            best_g = best[2]
+            best_action = best[3]
+            active_path.add(best_state)
+            states_path.append(best_state)
+            actions_path.append(best_action)
+            result, new_f = rbfs(
+                best_state,
+                best_g,
+                best_f,
+                min(f_limit, alt_f),
+                states_path,
+                actions_path,
+            )
+            states_path.pop()
+            actions_path.pop()
+            active_path.remove(best_state)
+            best[0] = new_f
+            if result is not None:
+                return result, new_f
+
+    result, _ = rbfs(start, 0, heuristic_fn(start), math.inf, [start], [])
+    return result
