@@ -66,6 +66,12 @@ LIGHT_THEME = Theme(
         "teal": ((13, 148, 136), (240, 253, 250), (153, 246, 228)),
         "indigo": ((79, 70, 229), (238, 242, 255), (199, 210, 254)),
         "cyan": ((2, 132, 199), (224, 242, 254), (186, 230, 253)),
+        "orange": ((234, 88, 12), (255, 247, 237), (253, 186, 116)),
+        "pink": ((219, 39, 119), (253, 242, 248), (249, 168, 212)),
+        "lime": ((101, 163, 13), (247, 254, 231), (190, 242, 100)),
+        "violet": ((147, 51, 234), (250, 245, 255), (216, 180, 254)),
+        "sky": ((3, 105, 161), (240, 249, 255), (125, 211, 252)),
+        "slate": ((71, 85, 105), (241, 245, 249), (203, 213, 225)),
     },
 )
 
@@ -101,6 +107,12 @@ DARK_THEME = Theme(
         "teal": ((45, 212, 191), (19, 58, 56), (20, 184, 166)),
         "indigo": ((129, 140, 248), (35, 38, 82), (99, 102, 241)),
         "cyan": ((56, 189, 248), (18, 49, 74), (14, 165, 233)),
+        "orange": ((251, 146, 60), (61, 31, 18), (234, 88, 12)),
+        "pink": ((244, 114, 182), (61, 23, 44), (219, 39, 119)),
+        "lime": ((163, 230, 53), (32, 48, 16), (101, 163, 13)),
+        "violet": ((192, 132, 252), (48, 24, 72), (147, 51, 234)),
+        "sky": ((56, 189, 248), (16, 44, 68), (2, 132, 199)),
+        "slate": ((148, 163, 184), (36, 47, 65), (100, 116, 139)),
     },
 )
 
@@ -337,6 +349,42 @@ def draw_rbfs_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, 
     pygame.draw.arc(surface, color, (cx - 6, cy - 6, 12, 12), 0.5, 5.4, 2)
     pygame.draw.polygon(surface, color, [(cx + 4, cy - 5), (cx + 7, cy - 1), (cx + 2, cy - 1)])
     pygame.draw.circle(surface, color, (cx, cy), 2)
+
+
+def draw_hill_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pts = [(cx - 7, cy + 5), (cx - 1, cy - 5), (cx + 3, cy + 1), (cx + 7, cy + 5)]
+    pygame.draw.polygon(surface, color, pts, 2)
+
+
+def draw_anneal_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pygame.draw.rect(surface, color, (cx - 2, cy - 7, 4, 9), border_radius=2)
+    pygame.draw.circle(surface, color, (cx, cy + 4), 4)
+
+
+def draw_beam_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    for dy in (-5, 0, 5):
+        pygame.draw.line(surface, color, (cx - 6, cy + dy), (cx + 6, cy + dy), 2)
+        pygame.draw.circle(surface, color, (cx + 5, cy + dy), 2)
+
+
+def draw_andor_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    top = (cx, cy - 6)
+    l_pt = (cx - 5, cy + 5)
+    r_pt = (cx + 5, cy + 5)
+    pygame.draw.line(surface, color, top, l_pt, 2)
+    pygame.draw.line(surface, color, top, r_pt, 2)
+    pygame.draw.arc(surface, color, (cx - 5, cy - 2, 10, 6), 0, 3.14, 2)
+    pygame.draw.circle(surface, color, top, 2)
+
+
+def draw_partial_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pygame.draw.ellipse(surface, color, (cx - 7, cy - 4, 14, 8), 2)
+    pygame.draw.circle(surface, color, (cx, cy), 2)
+
+
+def draw_sensorless_icon(surface: pygame.Surface, cx: int, cy: int, color: tuple[int, int, int]) -> None:
+    pygame.draw.ellipse(surface, color, (cx - 7, cy - 4, 14, 8), 2)
+    pygame.draw.line(surface, color, (cx - 6, cy + 6), (cx + 6, cy - 6), 2)
 
 
 def draw_popover(surface: pygame.Surface, rect: pygame.Rect, theme: Theme, radius: int = 16) -> None:

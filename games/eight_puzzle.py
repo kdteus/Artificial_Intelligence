@@ -25,6 +25,61 @@ def heuristic(state: State) -> int:
     return total
 
 
+def value(state: State) -> int:
+    return -heuristic(state)
+
+
+def belief_step(state: State, action: str) -> State:
+    board = list(state)
+    blank = board.index(0)
+    row, col = divmod(blank, 3)
+    if action == "UP" and row > 0:
+        target = blank - 3
+    elif action == "DOWN" and row < 2:
+        target = blank + 3
+    elif action == "LEFT" and col > 0:
+        target = blank - 1
+    elif action == "RIGHT" and col < 2:
+        target = blank + 1
+    else:
+        return state
+    board[blank], board[target] = board[target], board[blank]
+    return tuple(board)
+
+
+def belief_successors(belief: frozenset[State]) -> list[tuple[str, frozenset[State]]]:
+    return [
+        (action, frozenset(belief_step(s, action) for s in belief))
+        for action in ACTION_ORDER
+    ]
+
+
+def belief_is_goal(belief: frozenset[State]) -> bool:
+    return all(state == GOAL for state in belief)
+
+
+def default_belief_state(mode: str) -> frozenset[State]:
+    if mode == "sensorless":
+        return frozenset([
+            (1, 2, 3, 4, 0, 6, 7, 5, 8),
+            (1, 2, 3, 4, 5, 6, 7, 0, 8),
+            (1, 2, 3, 4, 5, 0, 7, 8, 6),
+            (1, 2, 3, 4, 5, 6, 7, 8, 0),
+        ])
+    return frozenset([
+        (1, 2, 3, 4, 0, 6, 7, 5, 8),
+        (1, 2, 3, 4, 5, 6, 7, 0, 8),
+    ])
+
+
+def and_or_actions(state: State) -> list[str]:
+    return [action for action, _ in successors(state)]
+
+
+def and_or_results(state: State, action: str) -> list[State]:
+    return [belief_step(state, action)]
+
+
 def successors(state: State) -> list[tuple[str, State]]:
     blank = state.index(0)
     row, col = divmod(blank, 3)

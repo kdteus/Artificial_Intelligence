@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import heapq
 from itertools import count
 import math
+import random
 from typing import Callable, Generic, Hashable, TypeVar
 
 State = TypeVar("State", bound=Hashable)
@@ -21,6 +22,9 @@ class SearchResult(Generic[State, Action]):
     discovered: int
     total_cost: float | int | None = None
     cutoff: bool = False
+    reached_goal: bool = True
+    plan: object = None
+    meta: dict[str, object] | None = None
 
 
 def _reconstruct(
@@ -293,9 +297,9 @@ def recursive_best_first_search(
     heuristic_fn: Callable[[State], float | int],
     cost_fn: Callable[[Action], float | int] | None = None,
 ) -> SearchResult[State, Action] | None:
-    """Return a minimum-cost path using Recursive Best-First Search (RBFS)."""
+    """Return a minimum-cost path using RBFS without frontier or explored sets."""
     expanded = 0
-    seen: set[State] = {start}
+    generated = 1
     active_path: set[State] = {start}
 
     def rbfs(
@@ -306,14 +310,14 @@ def recursive_best_first_search(
         states_path: list[State],
         actions_path: list[Action],
     ) -> tuple[SearchResult[State, Action] | None, float | int]:
-        nonlocal expanded
+        nonlocal expanded, generated
         expanded += 1
         if is_goal(state):
             return SearchResult(
                 list(states_path),
                 list(actions_path),
                 expanded,
-                len(seen),
+                generated,
                 total_cost=g_cost,
             ), f_val
 
@@ -321,7 +325,7 @@ def recursive_best_first_search(
         for action, child in successors(state):
             if child in active_path:
                 continue
-            seen.add(child)
+            generated += 1
             step_cost = cost_fn(action) if cost_fn is not None else 1
             child_g = g_cost + step_cost
             child_f = max(child_g + heuristic_fn(child), f_val)
@@ -360,3 +364,295 @@ def recursive_best_first_search(
 
     result, _ = rbfs(start, 0, heuristic_fn(start), math.inf, [start], [])
     return result
+
+
+def hill_climbing_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    value_fn: Callable[[State], float | int],
+    cost_fn: Callable[[Action], float | int] | None = None,
+) -> SearchResult[State, Action]:
+    """Steepest-ascent Hill Climbing without frontier or explored sets."""
+    current = start
+    states: list[State] = [start]
+    actions: list[Action] = []
+    values: list[float | int] = [value_fn(start)]
+    generated = 1
+    expanded = 0
+    total_cost: float | int = 0
+
+    while True:
+        succs = successors(current)
+        expanded += 1
+        if not succs:
+            break
+        generated += len(succs)
+        best_action, neighbor = max(succs, key=lambda item: value_fn(item[1]))
+        cur_val = values[-1]
+        nb_val = value_fn(neighbor)
+        if nb_val <= cur_val:
+            break
+        current = neighbor
+        states.append(current)
+        actions.append(best_action)
+        values.append(nb_val)
+        total_cost += cost_fn(best_action) if cost_fn is not None else 1
+
+    return SearchResult(
+        states,
+        actions,
+        expanded,
+        generated,
+        total_cost=total_cost,
+        reached_goal=is_goal(current),
+        meta={"values": values, "final_value": values[-1]},
+    )
+
+
+def simulated_annealing_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    value_fn: Callable[[State], float | int],
+    cost_fn: Callable[[Action], float | int] | None = None,
+    t0: float = 2.0,
+    alpha: float = 0.99,
+    min_t: float = 1e-4,
+    seed: int = 42,
+) -> SearchResult[State, Action]:
+    """Simulated Annealing without frontier or explored sets."""
+    rng = random.Random(seed)
+    current = start
+    cur_val = value_fn(current)
+    states: list[State] = [start]
+    actions: list[Action] = []
+    values: list[float | int] = [cur_val]
+    temps: list[float | None] = [t0]
+    generated = 1
+    total_cost: float | int = 0
+    t = 1
+
+    while True:
+        if is_goal(current):
+            break
+        temp = t0 * (alpha ** t)
+        if temp < min_t:
+            break
+        succs = successors(current)
+        if not succs:
+            break
+        action, next_state = rng.choice(succs)
+        generated += 1
+        next_val = value_fn(next_state)
+        delta = next_val - cur_val
+        if delta > 0 or rng.random() < math.exp(delta / temp):
+            current = next_state
+            cur_val = next_val
+            states.append(current)
+            actions.append(action)
+            values.append(cur_val)
+            temps.append(temp)
+            total_cost += cost_fn(action) if cost_fn is not None else 1
+        t += 1
+
+    return SearchResult(
+        states,
+        actions,
+        t - 1,
+        generated,
+        total_cost=total_cost,
+        reached_goal=is_goal(current),
+        meta={"values": values, "temps": temps, "iters": t - 1},
+    )
+
+
+def local_beam_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    successors: Callable[[State], list[tuple[Action, State]]],
+    value_fn: Callable[[State], float | int],
+    random_state_fn: Callable[[], State],
+    k: int = 3,
+    max_steps: int = 1000,
+    seed: int = 42,
+    cost_fn: Callable[[Action], float | int] | None = None,
+) -> SearchResult[State, Action] | None:
+    """Local Beam Search keeping only k active beams, without frontier or explored sets."""
+    rng = random.Random(seed)
+    prev_state = random.getstate()
+    random.setstate(rng.getstate())
+    try:
+        initial_states: list[State] = [start]
+        while len(initial_states) < max(1, k):
+            candidate = random_state_fn()
+            if candidate not in initial_states:
+                initial_states.append(candidate)
+    finally:
+        random.setstate(prev_state)
+
+    beams: list[tuple[State, list[State], list[Action]]] = [(s, [s], []) for s in initial_states]
+    generated = len(beams)
+    expanded = 0
+
+    def build_result(
+        beam: tuple[State, list[State], list[Action]],
+        step: int,
+        reached: bool,
+    ) -> SearchResult[State, Action]:
+        _, states_path, actions_path = beam
+        values = [value_fn(s) for s in states_path]
+        total_cost = sum(cost_fn(a) if cost_fn is not None else 1 for a in actions_path)
+        return SearchResult(
+            states_path,
+            actions_path,
+            expanded,
+            generated,
+            total_cost=total_cost,
+            reached_goal=reached,
+            meta={"k": k, "steps": step, "values": values, "final_value": values[-1]},
+        )
+
+    step = 0
+    while step < max_steps:
+        for beam in beams:
+            if is_goal(beam[0]):
+                return build_result(beam, step, True)
+
+        unique_best: dict[State, tuple[int, Action]] = {}
+        for idx, (state, _, _) in enumerate(beams):
+            expanded += 1
+            for action, child in successors(state):
+                generated += 1
+                if child not in unique_best:
+                    unique_best[child] = (idx, action)
+
+        if not unique_best:
+            best_final = max(beams, key=lambda b: value_fn(b[0]))
+            return build_result(best_final, step, False)
+
+        ranked = sorted(unique_best.keys(), key=value_fn, reverse=True)
+        next_beams: list[tuple[State, list[State], list[Action]]] = []
+        for child in ranked[: max(1, k)]:
+            parent_idx, act = unique_best[child]
+            _, parent_states, parent_actions = beams[parent_idx]
+            next_beams.append((child, parent_states + [child], parent_actions + [act]))
+        beams = next_beams
+        step += 1
+
+    best_final = max(beams, key=lambda b: value_fn(b[0]))
+    return build_result(best_final, step, is_goal(best_final[0]))
+
+
+def format_plan_lines(
+    plan: object,
+    indent: int = 0,
+    formatter: Callable[[object], str] = str,
+) -> list[str]:
+    pad = "  " * indent
+    if plan is None:
+        return [f"{pad}failure"]
+    if plan == []:
+        return [f"{pad}GOAL ✓"]
+    if isinstance(plan, list):
+        action, subplan = plan
+        lines = [f"{pad}{action}"]
+        lines.extend(format_plan_lines(subplan, indent + 1, formatter))
+        return lines
+    if isinstance(plan, dict):
+        lines: list[str] = []
+        for idx, (outcome, subplan) in enumerate(plan.items()):
+            prefix = "if" if idx == 0 else "else if"
+            lines.append(f"{pad}{prefix} {formatter(outcome)}:")
+            lines.extend(format_plan_lines(subplan, indent + 1, formatter))
+        return lines
+    return [f"{pad}{plan}"]
+
+
+def _sample_plan_path(start: State, plan: object) -> tuple[list[State], list[Action]]:
+    states: list[State] = [start]
+    actions: list[Action] = []
+    cur_plan = plan
+    while isinstance(cur_plan, list) and len(cur_plan) == 2:
+        action, subplan = cur_plan
+        actions.append(action)
+        if isinstance(subplan, dict) and subplan:
+            first_state, next_plan = next(iter(subplan.items()))
+            states.append(first_state)
+            cur_plan = next_plan
+        else:
+            break
+    return states, actions
+
+
+def and_or_search(
+    start: State,
+    is_goal: Callable[[State], bool],
+    actions_fn: Callable[[State], list[Action]],
+    results_fn: Callable[[State, Action], list[State]],
+    max_depth: int | None = None,
+    state_formatter: Callable[[object], str] = str,
+) -> SearchResult[State, Action] | None:
+    """AND-OR graph search without frontier or explored sets; tracks active path only."""
+    expanded = 0
+    generated = 1
+    hit_cutoff = False
+
+    def or_search(state: State, path: tuple[State, ...], depth: int) -> object:
+        nonlocal expanded, generated, hit_cutoff
+        expanded += 1
+        if is_goal(state):
+            return []
+        if state in path:
+            return None
+        if max_depth is not None and depth >= max_depth:
+            hit_cutoff = True
+            return None
+        for action in actions_fn(state):
+            outcomes = results_fn(state, action)
+            generated += len(outcomes)
+            plan = and_search(outcomes, path + (state,), depth + 1)
+            if plan is not None:
+                return [action, plan]
+        return None
+
+    def and_search(states: list[State], path: tuple[State, ...], depth: int) -> dict[State, object] | None:
+        conditional: dict[State, object] = {}
+        for st in states:
+            sub = or_search(st, path, depth)
+            if sub is None:
+                return None
+            conditional[st] = sub
+        return conditional
+
+    plan = or_search(start, (), 0)
+    if plan is None:
+        if hit_cutoff:
+            return SearchResult([start], [], expanded, generated, cutoff=True, reached_goal=False)
+        return None
+    sample_states, sample_actions = _sample_plan_path(start, plan)
+    return SearchResult(
+        sample_states,
+        sample_actions,
+        expanded,
+        generated,
+        total_cost=None,
+        reached_goal=True,
+        plan=plan,
+        meta={"plan_lines": format_plan_lines(plan, formatter=state_formatter)},
+    )
+
+
+def belief_state_search(
+    init_belief: frozenset[State],
+    is_goal: Callable[[frozenset[State]], bool],
+    successors: Callable[[frozenset[State]], list[tuple[Action, frozenset[State]]]],
+    engine: str = "BFS",
+    max_depth: int | None = None,
+) -> SearchResult[frozenset[State], Action] | None:
+    """Belief-state search backed by either BFS or DFS."""
+    if engine == "DFS":
+        if max_depth is not None:
+            return depth_limited_search(init_belief, is_goal, successors, limit=max_depth)
+        return depth_first_search(init_belief, is_goal, successors)
+    return breadth_first_search(init_belief, is_goal, successors)

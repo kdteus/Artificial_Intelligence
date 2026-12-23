@@ -1,6 +1,11 @@
 # Search Studio
 
-Ứng dụng trực quan hóa thuật toán tìm kiếm (**BFS**, **DFS**, **UCS**, **DLS**, **IDS**, **Greedy**, **A\***, **RBFS**) cho **8 Puzzle** và **Máy hút bụi**.
+Ứng dụng trực quan hóa **14 thuật toán tìm kiếm** theo 4 nhóm cho **8 Puzzle** và **Máy hút bụi**:
+
+- **Uninformed Search:** `BFS`, `DFS`, `UCS`, `DLS`, `IDS`
+- **Informed Search:** `Greedy`, `A*`, `RBFS`
+- **Local Search:** `Hill Climbing`, `Simulated Annealing`, `Local Beam Search`
+- **Complex Environment Search:** `AND-OR Search`, `Partially Observable`, `Sensorless` *(nền BFS/DFS)*
 
 ## Chạy ứng dụng
 
